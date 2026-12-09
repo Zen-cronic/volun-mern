@@ -16,6 +16,11 @@ const createServer = () => {
   const app = express();
 
   app.use(express.json());
+  // Express 5 leaves req.body undefined when no JSON body is sent; keep the Express 4 default of {}
+  app.use((req, res, next) => {
+    if (req.body === undefined) req.body = {};
+    next();
+  });
   app.use(credentials);
   app.use(helmet());
   app.use(cors(corsOptions));

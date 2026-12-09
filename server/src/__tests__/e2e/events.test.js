@@ -73,7 +73,12 @@ describe("/events route", () => {
     const mongoServer = await MongoMemoryServer.create();
     const mongoServerUri = mongoServer.getUri();
     console.log(mongoServerUri);
-    await mongoose.connect(mongoServerUri, { dbName: "events" });
+    // mongodb driver 7.6+ loads "os" via dynamic import(), which Jest's CJS runtime rejects,
+    // so pass the adapter explicitly (Automattic/mongoose#16596)
+    await mongoose.connect(mongoServerUri, {
+      dbName: "events",
+      runtimeAdapters: { os: require("os") },
+    });
 
     // Create an array of event objects
 
