@@ -96,7 +96,7 @@ const EventSchema = new mongoose.Schema(
 );
 
 //validate shiftStart and shiftEnd times
-EventShiftSchema.pre("validate", function (next) {
+EventShiftSchema.pre("validate", function () {
   console.log("1) pre-Validate for shiftStart and shiftEnd called");
 
   if (!sameDateShift(this.shiftStart, this.shiftEnd)) {
@@ -118,11 +118,10 @@ EventShiftSchema.pre("validate", function (next) {
     throw new Error("shift start time must be BEFORE shift end");
   }
 
-  next();
 });
 
 //pre for shiftDuration
-EventShiftSchema.pre("save", function (next) {
+EventShiftSchema.pre("save", function () {
   console.log("2) pre-Save for shift DURATION");
   this.shiftDuration = calculateShiftDuration(this.shiftStart, this.shiftEnd);
 
@@ -132,24 +131,22 @@ EventShiftSchema.pre("save", function (next) {
     );
   }
 
-  next();
 });
 
 //create localShiftDates based on shiftStart and shiftEnd
-EventShiftSchema.pre("save", function (next) {
+EventShiftSchema.pre("save", function () {
   console.log("3) pre localStart and LocalEnd eventSHIFTschema called");
 
   this.localShiftStart = convertLocalDateString(this.shiftStart);
 
   this.localShiftEnd = convertLocalDateString(this.shiftEnd);
 
-  next();
 });
 
 //[] check if can be 0 on update from EditEventSchema
 //pre for shiftPositions
 
-EventShiftSchema.pre("save", function (next) {
+EventShiftSchema.pre("save", function () {
   //if NOt isNew - allow 0 to save (signing up)
   // AND
   //if IS modified - allow 0 to save (signing up)
@@ -174,13 +171,12 @@ EventShiftSchema.pre("save", function (next) {
   }
 
   console.log("3.5) shiftPositions pre called");
-  next();
 });
 
 //EventSchema hooks
 
 //pre-VAlidate: shiftDates included in eventDates
-EventSchema.pre("validate", function (next) {
+EventSchema.pre("validate", function () {
   console.log("4) pre-VAlidate for shiftDates + eventDates validator");
   this.shifts.map((shift) => {
     if (
@@ -194,11 +190,10 @@ EventSchema.pre("validate", function (next) {
     }
   });
 
-  next();
 });
 
 //pre-validate: remove duplicate eventDates obj and localEventDates str from arr
-EventSchema.pre("validate", function (next) {
+EventSchema.pre("validate", function () {
   console.log(
     "9) pre-VALIDATE for removing duplicate eventDates obj and localEventDates str from arr"
   );
@@ -223,11 +218,10 @@ EventSchema.pre("validate", function (next) {
 
   this.eventDates = nonDupEventDates;
 
-  next();
 });
 
 //create localEventDates based on eventDates[] and check conversion using getDate()
-EventSchema.pre("save", function (next) {
+EventSchema.pre("save", function () {
   console.log("5) eventtSchema localDates  called");
 
   this.localEventDates = this.eventDates.map((utcDate) =>
@@ -243,11 +237,10 @@ EventSchema.pre("save", function (next) {
     }
   }
 
-  next();
 });
 
 //pre-save: calculate openPositions based on shiftPosi
-EventSchema.pre("save", function (next) {
+EventSchema.pre("save", function () {
   console.log(
     "6) pre-save hook for openPositions based on shiftPosi | called w each update in shiftPosi"
   );
@@ -262,11 +255,10 @@ EventSchema.pre("save", function (next) {
   this.openPositions = shiftPositionsObj.shiftPositions;
 
   // console.log("total open posiontsn 6)", this.openPositions);
-  next();
 });
 
 //pre-save: prevent duplicate shift time
-EventSchema.pre("save", function (next) {
+EventSchema.pre("save", function () {
   console.log("7)pre-SAVE for duplicate shift time but from EventSchema");
 
   const bufferShiftsArr = this.shifts.slice();
@@ -285,7 +277,6 @@ EventSchema.pre("save", function (next) {
     }
   }
 
-  next();
 });
 
 module.exports = mongoose.model("events", EventSchema);

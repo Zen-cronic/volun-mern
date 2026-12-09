@@ -82,12 +82,11 @@ userSchema.methods.matchPassword = async function( inputPwd){
 
 
 
-userSchema.pre('save', async function(next){
+userSchema.pre('save', async function(){
 
     // console.log('pre-SAVE for password encryption');
     if(!this.isModified('password')){
-       return next()
-        // next()
+       return
     }
 
    
