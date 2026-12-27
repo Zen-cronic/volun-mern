@@ -2,18 +2,9 @@ const asyncHandler = require("express-async-handler");
 const requiredInputChecker = require("../helpers/requiredInputChecker");
 
 const {
-  filterEventsByVenue,
-  filterEventsByDate,
-  filterEventsOpen,
-  filteredTagsSort,
-  filterEventsUpcomingShifts,
-} = require("../helpers/filterEventsHelper");
-
-const {
   sortEventsHelper,
   sortEventsByEventDate,
 } = require("../helpers/sortEventsHelper");
-const objKeysIncludes = require("../helpers/objKeysIncludes");
 
 const { FILTER_OPTIONS } = require("../config/filterOptions");
 const { SORT_OBJECT } = require("../config/sortOptions");
@@ -201,76 +192,30 @@ const sortEventsHandler = [
   }),
 ];
 
-const filterEventsHandler = [
-  //venue filter
-  asyncHandler(async (req, res, next) => {
-    if (!objKeysIncludes(req.body, FILTER_OPTIONS.VENUE)) {
-      return next();
-    }
+const filterEventsHandler = asyncHandler(async (req, res) => {
+  const { venue, date, isOpen, isUpcoming, sort } = req.body;
+  const validSorts = [
+    SORT_OBJECT.EVENT_AZ.sortOption,
+    SORT_OBJECT.OPENPOSITIONS.sortOption,
+    SORT_OBJECT.SOONEST.sortOption,
+  ];
+  if (
+    (venue !== undefined && typeof venue !== "string") ||
+    (date !== undefined && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date))) ||
+    (isOpen !== undefined && typeof isOpen !== "boolean") ||
+    (isUpcoming !== undefined && typeof isUpcoming !== "boolean") ||
+    (sort !== undefined && !validSorts.includes(sort))
+  ) {
+    return res.status(400).json({ message: "Invalid event filter or sort option" });
+  }
 
-    const { venue } = req.body;
-    res.locals.filteredVenue = await filterEventsByVenue(venue);
-
-    next();
-  }),
-
-  //date filter
-  asyncHandler(async (req, res, next) => {
-    if (!objKeysIncludes(req.body, FILTER_OPTIONS.DATE)) {
-      return next();
-    }
-
-    const { date } = req.body;
-    // console.log("filterDate: ", date);
-    res.locals.filteredDate = await filterEventsByDate(date);
-
-    next();
-  }),
-
-  //isOpen filter
-  asyncHandler(async (req, res, next) => {
-    if (!objKeysIncludes(req.body, FILTER_OPTIONS.IS_OPEN)) {
-      return next();
-    }
-
-    const { isOpen } = req.body;
-    res.locals.filteredIsOpen = await filterEventsOpen(isOpen);
-
-    next();
-  }),
-
-  //isUpcomingShifts filter
-  asyncHandler(async (req, res, next) => {
-    if (!objKeysIncludes(req.body, FILTER_OPTIONS.IS_UPCOMING)) {
-      return next();
-    }
-
-    const { isUpcoming } = req.body;
-    res.locals.filteredIsUpcoming = await filterEventsUpcomingShifts(
-      isUpcoming
-    );
-
-    next();
-  }),
-
-  //sorted filter
-  asyncHandler(async (req, res) => {
-
-    const {
-      filteredResultsByKey,
-      filteredAllIds,
-      idsWithTags,
-      sortedIdsWithTags,
-    } = filterEvents(req.body, res.locals);
-
-    return res.status(200).json({
-      filteredResultsByKey,
-      filteredAllIds,
-      idsWithTags,
-      sortedIdsWithTags,
-    });
-  }),
-];
+  const filters = Object.fromEntries(
+    Object.entries(req.body).filter(
+      ([key, value]) => Object.values(FILTER_OPTIONS).includes(key) && value
+    )
+  );
+  return res.json(await filterEvents(filters, sort));
+});
 
 module.exports = {
   createNewEventHandler,

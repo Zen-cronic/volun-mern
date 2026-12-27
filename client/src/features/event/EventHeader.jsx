@@ -1,4 +1,6 @@
-import React from "react";
+import { useState } from "react";
+import { toast } from "react-toastify";
+import { useLazyPostFilteredEventsQuery } from "./eventsApiSlice";
 import { Outlet } from "react-router-dom";
 import EventFilter from "./filter/EventFilter";
 import EventSort from "./sort/EventSort";
@@ -14,6 +16,28 @@ const EventHeader = () => {
     useFindingQueryDisplayHook();
 
   const navigateFn = usePublicOrPrivateNavigate();
+
+  const [filters, setFilters] = useState({});
+  const [sortOption, setSortOption] = useState("");
+  const [filterEvents, { isFetching }] = useLazyPostFilteredEventsQuery();
+  const activeFilters = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value)
+  );
+  const hasFilters = Object.keys(activeFilters).length > 0;
+
+  const applyFilters = async () => {
+    const query = sortOption ? { ...activeFilters, sort: sortOption } : activeFilters;
+    try {
+      await filterEvents(query).unwrap();
+      navigateFn("/events/filter");
+      setFindingQuery({
+        findingQueryType: findingQueryTypes.FILTER,
+        findingQueryVal: query,
+      });
+    } catch (error) {
+      toast.error(error?.data?.message || "Could not filter events");
+    }
+  };
 
   //nu need both showFindingQuery && val.findingQueryType
   const findingQueryDisplay = showFindingQuery ? (
@@ -42,6 +66,8 @@ const EventHeader = () => {
   ) : null;
 
   const handleButtonClick = () => {
+    setFilters({});
+    setSortOption("");
     navigateFn("/events");
   };
 
@@ -53,11 +79,22 @@ const EventHeader = () => {
         </Col>
 
         <Col xs={6} lg={4}>
-          {<EventSort setFindingQuery={setFindingQuery} />}
+          <EventSort
+            setFindingQuery={setFindingQuery}
+            sortOption={sortOption}
+            setSortOption={setSortOption}
+            onFilter={hasFilters ? applyFilters : null}
+            filtering={isFetching}
+          />
         </Col>
 
         <Col xs={6} lg={4}>
-          <EventFilter setFindingQuery={setFindingQuery} />
+          <EventFilter
+            filters={filters}
+            setFilters={setFilters}
+            onFilter={applyFilters}
+            disabled={!hasFilters || isFetching}
+          />
         </Col>
       </Row>
 
