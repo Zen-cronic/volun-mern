@@ -1,33 +1,28 @@
-import React, { useState } from "react";
+import PropTypes from "prop-types";
 import { useLazyPostSortedEventsQuery } from "../eventsApiSlice";
-import { Button, Form} from "react-bootstrap";
+import { Button, Form } from "react-bootstrap";
 import findingQueryTypes from "../../../config/findingQueryTypes";
-import useAuth from "../../../hooks/useAuth";
 import usePublicOrPrivateNavigate from "../../../hooks/usePublicOrPrivateNavigate";
 
-const EventSort = ({ setFindingQuery }) => {
-  const [sortOption, setSortOption] = useState("");
-  //true - asc
-  const [ascOrDesc, setAscOrDesc] = useState(true);
-
-  const [sortEvents, { isLoading }] = useLazyPostSortedEventsQuery();
-
+const EventSort = ({
+  setFindingQuery,
+  sortOption,
+  setSortOption,
+  onFilter,
+  filtering,
+}) => {
+  const [sortEvents, { isFetching }] = useLazyPostSortedEventsQuery();
   const navigateFn = usePublicOrPrivateNavigate();
-  const onSortOptionsChange = (e) => {
-    setSortOption(e.target.value);
-
-    e.target.value === "open" ? setAscOrDesc(false) : setAscOrDesc(true);
-  };
-
-  const canSort = Boolean(sortOption) && !isLoading;
+  const canSort = Boolean(sortOption) && !isFetching && !filtering;
 
   const sortOptionsSelect = (
     <Form.Select
       value={sortOption}
+      aria-label="Sort events by"
       name="sortSelect"
-      onChange={onSortOptionsChange}
+      onChange={(event) => setSortOption(event.target.value)}
     >
-      <option value={""}></option>
+      <option value={""}>Sort events by</option>
       <option value={"soonest"}>Soonest (Excludes Past events)</option>
       <option value={"event_az"}>Alphabetically</option>
       <option value={"open"}>Open Positions (descending)</option>
@@ -39,13 +34,10 @@ const EventSort = ({ setFindingQuery }) => {
       return;
     }
 
+    if (onFilter) return onFilter();
+
     try {
-      const preferCacheValue = false;
-
-      const sortOptionObject = { [sortOption]: ascOrDesc };
-      // console.log("sortOption obj from front: ", sortOptionObject);
-
-      const { data } = await sortEvents(sortOptionObject, preferCacheValue);
+      await sortEvents({ [sortOption]: sortOption !== "open" }).unwrap();
 
       navigateFn("/events/sort");
 
@@ -54,15 +46,13 @@ const EventSort = ({ setFindingQuery }) => {
         findingQueryType: findingQueryTypes.SORT,
         findingQueryVal: sortOption,
       }));
-
-      // console.log("Sorted events data: ", data);
     } catch (error) {
       console.log("Sort error: ", error);
     }
   };
   const sortSubmitButton = (
-    <Button onClick={handleSortSubmit} type="submit">
-      Sort {sortOption}
+    <Button onClick={handleSortSubmit} disabled={!canSort} type="button">
+      Sort events
     </Button>
   );
 
@@ -72,6 +62,14 @@ const EventSort = ({ setFindingQuery }) => {
       {sortSubmitButton}
     </>
   );
+};
+
+EventSort.propTypes = {
+  setFindingQuery: PropTypes.func.isRequired,
+  sortOption: PropTypes.string.isRequired,
+  setSortOption: PropTypes.func.isRequired,
+  onFilter: PropTypes.func,
+  filtering: PropTypes.bool.isRequired,
 };
 
 export default EventSort;

@@ -288,6 +288,59 @@ describe("/events route", () => {
     });
   });
 
+  describe("combining event filters and sorting", () => {
+    let ids;
+    const filters = {
+      venue: "Campus A",
+      date: "2099-07-10",
+      isOpen: true,
+      isUpcoming: true,
+    };
+
+    beforeAll(async () => {
+      const event = (name, venue, openPositions, day, dates) => ({
+        eventName: name,
+        eventVenue: venue,
+        openPositions,
+        localEventDates: [day + " 12:00:00 EDT"],
+        eventDates: dates.map((date) => new Date(date)),
+      });
+      const { insertedIds } = await Event.collection.insertMany([
+        event("Z", "Campus A", 4, filters.date, ["2000-01-01", "2099-07-10T17:00Z"]),
+        event("A", "Campus A", 2, filters.date, ["2099-07-10T16:00Z"]),
+        event("Full", "Campus A", 0, filters.date, ["2099-07-10T15:00Z"]),
+        event("Other campus", "Campus B", 5, filters.date, ["2099-07-10T15:00Z"]),
+        event("Other day", "Campus A", 5, "2099-07-11", ["2099-07-11T15:00Z"]),
+      ]);
+      ids = Object.values(insertedIds).map(String);
+    });
+
+    it.each([
+      ["event_az", [1, 0]],
+      ["open", [0, 1]],
+      ["soonest", [1, 0]],
+    ])("matches every filter and sorts by %s in one query", async (sort, order) => {
+      const find = jest.spyOn(Event, "find");
+      const { body } = await request.post("/events/filter").send({ ...filters, sort }).expect(200);
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(body.sortedIdsWithTags).toEqual(order.map((index) => ({
+        eventId: ids[index],
+        filterTags: Object.entries(filters).map(([key, value]) => ({ [key]: value })),
+      })));
+    });
+
+    it("does not fall back to partial matches", async () => {
+      const { body } = await request.post("/events/filter")
+        .send({ ...filters, venue: "Unknown campus" }).expect(200);
+      expect(body.sortedIdsWithTags).toEqual([]);
+    });
+
+    it("rejects invalid dates and unsupported sort fields", async () => {
+      await request.post("/events/filter").send({ date: "not-a-date" }).expect(400);
+      await request.post("/events/filter").send({ ...filters, sort: "unknown" }).expect(400);
+    });
+  });
+
   // describe('/event create event', () => {
 
   //   describe('first', () => {

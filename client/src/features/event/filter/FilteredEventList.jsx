@@ -1,4 +1,3 @@
-import React from "react";
 // import { useLazyPostFilteredEventsQuery } from './eventsApiSlice'
 import EventExcerpt from "../EventExcerpt";
 import { useSelector } from "react-redux";
@@ -42,7 +41,13 @@ const FilteredEventList = () => {
           </tr>
         </thead>
 
-        <tbody>{tableBodyContent}</tbody>
+        <tbody>
+          {tableBodyContent.length ? tableBodyContent : (
+            <tr>
+              <td colSpan={5}>No events match all selected filters.</td>
+            </tr>
+          )}
+        </tbody>
       </Table>
     </Container>
   );

@@ -1,7 +1,4 @@
-const { FILTER_OPTIONS } = require("../config/filterOptions");
-const elemObjPropValIncludes = require("../helpers/elemObjPropValIncludes");
-const filterArrSortLoose = require("../helpers/filterArrSortLoose");
-const { filteredTagsSort } = require("../helpers/filterEventsHelper");
+const { SORT_OBJECT } = require("../config/sortOptions");
 const filterNonDuplicate = require("../helpers/filterNonDuplicate");
 const { findDuplicateEvent } = require("../helpers/findDuplicateEvent");
 const includesSearchTerm = require("../helpers/includesSearchTerm");
@@ -126,114 +123,45 @@ const getSignedUpVolunteers = async (shifts) => {
   return { shiftVolunteers, totalUniqueVolunteers };
 };
 
-const filterEvents = (filterObj, resLocals) => {
-  //any of thses could be [] OR undefined
+const filterEvents = async (filters, sort) => {
+  const { venue, date, isOpen, isUpcoming } = filters;
+  const filterTags = Object.entries(filters).map(([key, value]) => ({ [key]: value }));
+  const now = new Date();
+  const soonest = sort === SORT_OBJECT.SOONEST.sortOption;
 
-  const filteredVenue = resLocals.filteredVenue;
-  const filteredDate = resLocals.filteredDate;
-  const filteredIsOpen = resLocals.filteredIsOpen;
-  const filteredIsUpcoming = resLocals.filteredIsUpcoming;
+  const query = {};
+  if (venue) query.eventVenue = venue;
+  // localEventDates stores Toronto dates followed by the time and zone.
+  if (date) query.localEventDates = new RegExp(`^${date} `);
+  if (isOpen) query.openPositions = { $gt: 0 };
+  if (isUpcoming || soonest) query.eventDates = { $gt: now };
 
-  let filteredResultsByKey = {};
-  let idsWithTags = [];
+  const request = Event.find(query).select(soonest ? "_id eventDates" : "_id");
+  if (sort === SORT_OBJECT.EVENT_AZ.sortOption) request.sort({ eventName: 1 });
+  if (sort === SORT_OBJECT.OPENPOSITIONS.sortOption) request.sort({ openPositions: -1 });
 
-  // console.log("value of req.body for filterEvent: ", { ...filterObj });
+  const events = filterTags.length ? await request.lean().exec() : [];
+  // Sorting the array field in MongoDB would also consider past dates.
+  const matches = events.map((event) => ({
+    id: event._id.toString(),
+    nextDate: soonest
+      ? event.eventDates.reduce(
+          (next, when) => (when > now && when < next ? when : next),
+          Infinity
+        )
+      : null,
+  }));
+  if (soonest) matches.sort((a, b) => a.nextDate - b.nextDate);
 
-  Object.keys(filterObj).forEach((filterKey) => {
-    switch (filterKey) {
-      case FILTER_OPTIONS.DATE:
-        filteredResultsByKey = {
-          ...filteredResultsByKey,
-          [filterKey]: filteredDate,
-        };
-        break;
-
-      case FILTER_OPTIONS.IS_OPEN:
-        filteredResultsByKey = {
-          ...filteredResultsByKey,
-          [filterKey]: filteredIsOpen,
-        };
-
-        break;
-
-      case FILTER_OPTIONS.VENUE:
-        // filteredResultsByKey[filterKey] = filteredVenue
-
-        filteredResultsByKey = {
-          ...filteredResultsByKey,
-          [filterKey]: filteredVenue,
-        };
-
-        break;
-
-      case FILTER_OPTIONS.IS_UPCOMING:
-        filteredResultsByKey = {
-          ...filteredResultsByKey,
-          [filterKey]: filteredIsUpcoming,
-        };
-
-      default:
-        break;
-    }
-  });
-
-  const filteredAllIds = filterArrSortLoose(
-    Object.values(filteredResultsByKey)
-  );
-
-  //provide filterTags
-  filteredAllIds.forEach((id) => {
-    Object.entries(filteredResultsByKey).forEach(([filterKey, result]) => {
-      const [_, filterKeyVal] = Object.entries(filterObj).find(
-        ([key, _]) => key === filterKey
-      );
-
-      // console.log("filterKeyVal of each eventId: ", filterKeyVal);
-
-      if (result.includes(id)) {
-        // const isEventIdAlrExists = elemObjIncludes(idsWithTags, id);
-        const isEventIdAlrExists = elemObjPropValIncludes(
-          idsWithTags,
-          "eventId",
-          id
-        );
-
-        //if alr exists
-        if (isEventIdAlrExists !== -1) {
-          const bufferArr = idsWithTags.map((event) => {
-            if (event.eventId === id) {
-              // event = {...event, filterTags: [...event.filterTags, filterKey]}
-
-              event = {
-                ...event,
-                filterTags: [
-                  ...event.filterTags,
-                  { [filterKey]: filterKeyVal },
-                ],
-              };
-            }
-
-            return event;
-          });
-
-          idsWithTags = bufferArr;
-        } else {
-          idsWithTags.push({
-            eventId: id,
-            filterTags: [{ [filterKey]: filterKeyVal }],
-          });
-        }
-      }
-    });
-  });
-
-  const sortedIdsWithTags = filteredTagsSort(idsWithTags);
-
+  const filteredAllIds = matches.map((match) => match.id);
+  const idsWithTags = filteredAllIds.map((eventId) => ({ eventId, filterTags }));
   return {
-    filteredResultsByKey,
+    filteredResultsByKey: Object.fromEntries(
+      Object.keys(filters).map((key) => [key, filteredAllIds])
+    ),
     filteredAllIds,
     idsWithTags,
-    sortedIdsWithTags,
+    sortedIdsWithTags: idsWithTags,
   };
 };
 
